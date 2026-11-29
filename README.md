@@ -1,9 +1,40 @@
-# dsh-rinko-nai（免费档守卫版 v1.2.4）
+# dsh-rinko-nai（工作室角色卡 + 提速版 v1.2.6）
 
-> **本仓库是基于上游 [holosama212/dsh-rinko-nai](https://github.com/holosama212/dsh-rinko-nai) v1.2.3 的个人修改版**，仅增加了一项「免费档付费守卫」功能，其余与上游一致。上游版权归原作者所有，见 [LICENSE](LICENSE)。
+> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下新增「工作室角色卡」能力（v1.2.5）与「网络层提速」（v1.2.6）：对齐 `xmfu.cc/app#studio` 的多角色卡标准，并把出图耗时压到接近网站。上游版权归原作者所有，见 [LICENSE](LICENSE)。
 
 DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 ynai.rinko.ai）** 出图 —— 对话里一句话让模型调用
 `rinko_nai_image` 工具，图落到本地，设置页还带登录、参数和测试面板。
+
+## 本版新增：网络层提速（v1.2.6）
+
+插件出图比网页慢，实测拆开是三段浪费，逐段掐掉：
+
+| 环节 | 改前 | 改后 | 做法 |
+|---|---|---|---|
+| 连接建立 | 冷连接最多 **10.7s**（撞 IPv6 空等） | 0（不再撞） | `dns.setDefaultResultOrder('ipv4first')`：站点在 Cloudflare 后面，DNS 先回两条 AAAA，本机 IPv6 不通时 undici 会一路等到自己 10s 连接超时 |
+| 每次调用握手 | 1.3–3.8s | 0.5s 左右 | JSON 接口改用 `node:https` + 长连接 Agent（`keepAlive` 30s / `family: 4`），不再每张图重做 TCP+TLS |
+| 免费档询价 | 每张都问一次 **0.5–3.8s** | 命中缓存 **0ms** | 判定结果按「站点+模型+尺寸+步数+采样器+CFG」缓存 `quoteTtlMinutes`（默认 30 分钟）。守卫强度不变：第一次仍真询价、付费仍需确认码 |
+| 传输体积 | png 1.5–1.8MB | 可选 webp ≈ 1.05MB | `imageFormat: 'webp'`（默认仍是 png，预览兼容性最稳） |
+
+**实测（832×1216 · 23 步 · nai-diffusion-4-5-full）**：改前 15.2s/张 → 改后首张 11.1s、第二张起 9.9s；剩余时间几乎全是站点自己算图（7–10s，取决于队列），已到网页同一水平。
+
+工具返回里多了一行耗时拆解，慢在哪一眼可见：
+
+```
+⏱ 询价缓存命中 0ms · 站点出图 9.9s · 落盘 2ms · 合计 9.9s
+```
+
+新增两个设置项（设置页 / `config.json` 都可以改）：
+
+- `quoteTtlMinutes`（默认 30）：免费档判定缓存时长，`0` = 每次重新询价。
+- `imageFormat`（默认 `png`）：`webp` 体积小约 30%，传输更快；预览兼容性要求高就保持 `png`。
+
+自测脚本：
+
+```bash
+node scripts/bench-live.mjs   # 走插件真实路径出两张，打印每段耗时
+node scripts/bench.mjs 2      # 对照：裸 fetch（改前基线）
+```
 
 ## 本版新增：免费档付费守卫（v1.2.4）
 
@@ -18,7 +49,19 @@ DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 yna
 
 免费档参数参考：`nai-diffusion-4-5-full` / 832×1216 / ≤28 步 / 单张 → 0 Gems。注意**多张（count>1）属于付费档**。
 
-> **本版下载**：从本仓库 Code → Download ZIP，或 Releases（若有）。原版仍在上游仓库。
+## 本版新增：工作室角色卡（v1.2.5）
+
+对齐 `https://www.xmfu.cc/app#studio` 的出图方式，**整体和每个角色分开填**，不再把多角色塞进一个 prompt：
+
+- 新工具 **`rinko_nai_studio`**：传 `scene`（整体/构图/光影）+ `characters[]`（角色卡数组，每张卡 `name` + `tags`）+ `negative`，工具按 `scene → 角色卡1 → 角色卡2 → … → prompt` 自动拼串。多角色图优先用这个工具。
+- `characters[]` 可任意添加/删除，顺序即拼串顺序；每张卡的 `name` 会作为该角色第一个 tag（如 `girl` / `frieren`）。
+- `rinko_nai_image` 同时升级：`scene` / `character_1` / `character_2` / `characters[]` 也接受对象卡 `{ name, tags }`，旧的字符串写法继续兼容。
+- 设置页把原来的「测试」卡换成 **「工作室（多角色角色卡）」**：整体栏、多张角色卡（名称+定妆串）、负面词都在网页界面里分别粘贴，带「+ 添加角色」「删除」「工作室出图」「预估（不扣费）」按钮，出图后直接出缩略图。
+- 系统提示已更新：多角色出图时模型会优先调用 `rinko_nai_studio` 并分开填角色卡，避免漏栏或角色串味。
+- 免费档付费守卫保持不变：付费仍需用户本人给确认码。
+- 图片预览修复：`/api/rinko-nai/file` 对文件名里的 `-` / `_` 差异做宽松匹配；Markdown 链接优先用当前 DSH 实际 host，避免落到旧的 `127.0.0.1:43129` 导致 502。
+
+> **本版下载**：使用本文件夹 `dsh-rinko-nai-v1.2.6`。原版仍在上游仓库。
 
 ## 截图
 
@@ -40,6 +83,7 @@ DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 yna
   设置页顶部有两个站点标签，点一下切换；每个站点各自保存账号、Key、余额与画廊，互不干扰。
 - **`rinko_nai_image`**：出图（1–4 张/次）或询价（`quote:true`，**0 Gems，但仍需有效 Key**）。走「当前激活站点」。图片存
   `<DSH_HOME>/media/rinko-nai/`，返回绝对路径，直接交给 `present` / `dsh_im_return_file` 发出去。
+- **`rinko_nai_studio`（v1.2.5）**：工作室角色卡出图。`scene` + `characters: [{name, tags}]` + `negative` 分开填，按 xmfu studio 标准自动拼串；多角色优先用它。
 - **`rinko_nai_parallel`**：**多 Key 并行出图**。传 `prompts: [...]`（每项一张，最多 10），每一条用一把独立 Key **同时**跑，一次返回多张；可传 `keys: [...]` 临时指定 Key，不传则用设置里的多 Key 池。返回 `concurrency` = 实际并发路数（`>=1.0.6`）。
 - **`rinko_nai_img2img`**：**图生图 / 参考图改图**。传 `image`（本地路径或 data URI）+ `prompt` + `strength(0–1)`，改画风/换装/保角色一致。YesNAI 站照常按出图计费（免费额度内 0 Gems），OpenAI 兼容站走 `/images/edits`。**需先在设置里按站点勾选「启用图生图」**（很多站点暂无编辑端点，等站点支持后再开；`>=1.1.2`）。
 - **`rinko_nai_batch`**：**网站「批次任务」**（`/api/ynai/batches`）。`action` 支持 `policy`（看是否开放/限额/折扣）/`validate`/`submit`（传 `prompts:[...]` 批量提交，离线排队、非高峰跑、可能更便宜）/`list`/`cancel`/`resume`/`output`（下载产物 zip）。需账号登录态；**两个站现在都 `enabled=false`（未开放）**，等站点开启即可用（`>=1.2.0`）。
@@ -53,8 +97,10 @@ DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 yna
   - **Gems 流水**：出图扣费 / 退款 / 买图包逐条记录与余额
   - **站内活动**：公益活动列表，点卡片在浏览器打开详情页
   - **图包购买** / **充值**：按站点开关自适应（买图包扣 Gems、充值走浏览器支付页）
-  - 默认参数（模型 / 尺寸 / 步数 / CFG / 采样器 / 噪声调度 / 负面词 / 附加串）
-  - 测试连接、测试出图（带缩略图）、**预估（不扣费，走 `/ai/generate-image/quote`）**
+  - 默认参数（模型 / 尺寸 / 步数 / CFG / 采样器 / 噪声调度 / 负面词 / 附加串 / 输出格式 / 询价缓存分钟）
+  - **工作室角色卡面板（v1.2.5）**：整体栏 / 可增减的角色卡 / 负面词分别填写，直接出图并看缩略图
+  - 测试连接、**预估（不扣费，走 `/ai/generate-image/quote`）**
+  - 出图结果带耗时拆解（`⏱ 询价 / 站点出图 / 落盘 / 合计`），慢在哪一看就知道（`>=1.2.6`）
   - 控制台/登录/API 文档按钮已适配新版前端路径（`/keys`、`/sign-in`、`/api-reference`，`>=1.1.3`）
 - **对话页悬浮球**：右下角一个小头像球，点一下弹出插件设置面板，不用去设置页找。
 - **兼容 headless / tui**：`webServer`、`systemPrompt` 是**可选依赖**——没有它们时只跳过设置页路由与内嵌提示，`rinko_nai_image` 工具照常可用（`>=1.0.2`）。
@@ -67,7 +113,8 @@ DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 yna
 2. 打开 **设置 → Rinko NAI**，输入 YesNAI 的**账号密码**，点「登录并自动建 Key」。
    - 插件会登录网站、在控制台「API 密钥」里自动创建一把名叫 `dsh-rinko-nai` 的 Key 并存到本机。
    - 没有账号就去 nai.rinko.ai 注册一个。
-3. 对话里直接说「画一张 1girl, silver hair, fox ears …」即可。
+3. 多角色图：对话里说「用 rinko_nai_studio 画两人，整体栏……角色 1……角色 2……」，或打开设置页「工作室」面板分别粘贴整体栏和每张角色卡后点「工作室出图」。
+   单角色整串写法仍可直接说「画一张 1girl, silver hair, fox ears …」。
 
 不想登录的也可以自己在网站控制台建一把 `ynai-` Key，粘进设置页「高级：手动填 API Key」。
 

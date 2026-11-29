@@ -1,6 +1,6 @@
-# dsh-rinko-nai · 安装说明（3 步）
+# dsh-rinko-nai v1.2.6 · 安装说明（3 步）
 
-> DSH 插件：在 DSH 里直接用 **YesNAI（nai.rinko.ai）** 出图，设置页带登录 / 余额 / 图包 / 站内画廊 / 流水。
+> DSH 插件：在 DSH 里直接用 **YesNAI（nai.rinko.ai）** 出图。v1.2.5 新增「工作室角色卡」：`rinko_nai_studio` 工具 + 设置页多角色卡面板（对齐 xmfu.cc studio）；v1.2.6 网络层提速：IPv4 优先 + 长连接复用 + 免费档询价缓存，出图耗时从 15s 级压到 10s 级。
 
 ## 一、把插件放进 DSH
 
@@ -55,7 +55,7 @@ New-Item -ItemType Junction `
 1. 设置 → **Rinko NAI** → 输入 YesNAI 账号密码 → 「登录并自动建 Key」
    - 没有账号去 https://nai.rinko.ai 注册
    - 登录后插件会在网站「API 密钥」里自动建一把 `dsh-rinko-nai` 的 Key
-2. 对话里说「画一张 …」即可；或直接调工具 `rinko_nai_image`
+2. 多角色：在设置页「工作室（多角色角色卡）」里分别填整体栏和每张角色卡（点「+ 添加角色」加人），点「工作室出图」；对话里也可直接调 `rinko_nai_studio`。单角色整串仍可用 `rinko_nai_image`。
 3. 同一页面还能看：Gems 余额 / 图包剩余 / 站内画廊 / Gems 流水
 
 ## 凭据安全

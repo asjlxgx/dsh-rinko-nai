@@ -1,8 +1,8 @@
 {
   "name": "dsh-rinko-nai",
-  "version": "1.2.4",
+  "version": "1.2.6",
   "type": "module",
-  "description": "YesNAI 出图插件（含免费档付费确认码守卫）：原生 rinko_nai_image 工具 + 设置页 + DSH 一键装",
+  "description": "YesNAI 出图插件（含免费档付费确认码守卫 + 长连接/IPv4 优先提速）：rinko_nai_image / rinko_nai_studio 角色卡工具 + 设置页工作室 + DSH 一键装",
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
