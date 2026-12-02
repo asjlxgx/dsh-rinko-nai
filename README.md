@@ -1,9 +1,67 @@
-# dsh-rinko-nai（工作室角色卡 + 提速版 v1.2.8）
+# dsh-rinko-nai（工作室角色卡 + 提速版 v1.2.9）
 
-> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
+> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
 
 DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 ynai.rinko.ai）** 出图 —— 对话里一句话让模型调用
 `rinko_nai_image` 工具，图落到本地，设置页还带登录、参数和测试面板。
+
+## 本版新增：修掉守卫的 ReferenceError 崩溃（v1.2.9）
+
+### 症状
+
+只要本会话的第一次询价没走通，`POST /api/rinko-nai/generate` 就直接返回：
+
+```json
+{"ok":false,"error":"log is not defined"}
+```
+
+耗时 1–7 秒不等，一张图都出不来，而且**重试也没用** —— 因为每次都在同一行炸。
+
+### 原因
+
+`ensureFreeTier()` 定义在**模块作用域**，`log()` 却是 `apply(ctx)` 里的局部常量：
+
+```js
+export function apply(ctx) {
+  const log = (m) => ctx.logger?.info?.(`[rinko-nai] ${m}`)   // ← 局部
+  ...
+}
+
+async function ensureFreeTier(args, payload, trace) {          // ← 模块作用域，看不见它
+  ...
+  } catch (e) {
+    log('免费档守卫：询价失败，放行（' + ... + '）')            // ← ReferenceError
+    return 0
+  }
+}
+```
+
+设计意图是"询价失败就放行"（quote 只读，不该把出图搞挂），但那句 `log()` 在放行之前先把整个请求抛死了 —— **兜底路径自己是个洞**。
+
+触发条件不罕见：keep-alive 池复用到对端已关闭的隧道时，会话第一条请求固定吃 `ECONNRESET`（本机实测：同一套参数首次 `ECONNRESET`，重连后 3095ms 正常返回 `total_gems: 0`）。
+
+### 修法
+
+两个补丁，缺一不可：
+
+1. **`guardLog`** —— 照 `warmLog` 的成例加一个模块级日志出口，`apply()` 里 `guardLog = log` 接上宿主 logger，守卫内三处 `log(` 全换成 `guardLog(`。
+2. **询价重连一次** —— 首轮抛错时重发一次 `sendQuote()`，而不是直接认输。既保住了守卫强度（拿不到价格就不放行付费），也不再让一次隧道抖动吃掉整张图。
+
+```js
+let guardLog = () => {}          // 模块级，apply() 之前是 no-op
+
+const sendQuote = () => request('/ai/generate-image/quote', { ... })
+try {
+  r = await sendQuote()
+} catch (e1) {
+  guardLog('免费档守卫：询价首轮失败，重连重试（' + e1.message + '）')
+  r = await sendQuote()        // 重连一次
+}
+```
+
+### 顺带
+
+`guardLog` 在 `apply()` 之前是 no-op，所以模块顶层任何路径都不可能再因为日志炸掉。
 
 ## 本版新增：可配出图超时 + 真代理通道（v1.2.8）
 
