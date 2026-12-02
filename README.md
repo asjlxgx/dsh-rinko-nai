@@ -263,6 +263,58 @@ node scripts/bench.mjs 2      # 对照：裸 fetch（改前基线）
 `MODEL_NOT_ALLOWED`（Key 模型白名单）、`API_TOKEN_DAILY_GEMS_LIMIT_EXCEEDED`（Key 日限）、
 `TOKEN_FREE_ONLY`（Key 只许免费）、`INSUFFICIENT_GEMS`（余额不足）。
 
+### 「没超 1024×1024 就免费」是错的 —— 免费与否看档位，不看像素数
+
+询价接口 `POST /ai/generate-image/quote` 会回一个 `pricing_mode` 字段，这是唯一可靠的判据：
+
+- `pricing_mode: "gems_flat"` + `total_gems: 0` → 命中免费档，不扣 Gems
+- `pricing_mode: "anlas_formula"` + `total_gems: N` → 按 Anlas 公式折成 Gems，扣钱
+
+而这个 `gems_flat` 只落在**官方分辨率档**上，跟像素总数无关。实测（2026-12-02，`nai.rinko.ai`，
+`nai-diffusion-4-5-full`，23 步，CFG 5）：
+
+| 尺寸 | 像素 | 比例 | Gems | pricing_mode |
+|---|---|---|---|---|
+| **1216×832** | 1,011,712 | 1.462 | **0** | gems_flat |
+| **832×1216** | 1,011,712 | 0.684 | **0** | gems_flat |
+| **1024×1024** | 1,048,576 | 1.000 | **0** | gems_flat |
+| 1024×640 | 655,360 | 1.600 | 55 | anlas_formula |
+| 1024×768 | 786,432 | 1.333 | 65 | anlas_formula |
+| 768×1024 | 786,432 | 0.750 | 65 | anlas_formula |
+| 1280×768 | 983,040 | 1.667 | 80 | anlas_formula |
+| 1536×640 | 983,040 | 2.400 | 80 | anlas_formula |
+| 1152×896 | 1,032,192 | 1.286 | 85 | anlas_formula |
+| 896×1152 | 1,032,192 | 0.778 | 85 | anlas_formula |
+| 1344×768 | 1,032,192 | 1.750 | 85 | anlas_formula |
+| 1280×896 | 1,146,880 | 1.429 | 95 | anlas_formula |
+| 1472×832 | 1,224,704 | 1.769 | 100 | anlas_formula |
+
+**免费档只有三个：1216×832（横）、832×1216（竖）、1024×1024（方）。**
+
+看 1024×640 —— 只有 0.66MP，连 1MP 的一半都不到，照样 55 Gems。所以想改尺寸省钱，
+别按像素估算，直接跑扫描脚本。
+
+### 顺手查一下：`scripts/quote-buckets.mjs`
+
+只读询价，0 Gems，不出图，不进图库。默认扫一批常见档位；也可以指定尺寸：
+
+```bash
+node scripts/quote-buckets.mjs                 # 扫内置常见档位，把免费的挑出来
+node scripts/quote-buckets.mjs 1216 832        # 只问一个尺寸
+node scripts/quote-buckets.mjs 1024 1024 768 1024   # 问多个
+```
+
+退出码 `0` = 全部免费，`2` = 有付费档位，`1` = 参数或网络错误 —— 可以塞进 shell 脚本里当闸门用。
+
+两个实测细节：脚本**故意不发** `Accept-Encoding: gzip`（不接 decompress 的话响应体是二进制，
+`JSON.parse` 会静默失败，字段全变 `undefined`，看上去像站点没返回 Gems）；
+每个请求网络类失败会重连一次（keep-alive 可能复用到对端已关闭的隧道，实测 13 个请求里第一次就吃过一次 `ECONNRESET`）。
+
+### 改尺寸不会增删 Gems
+
+「竖图转横图」是把 `832×1216` 和 `1216×832` 互换 —— 像素数完全相同，都在免费档内，
+是一次纯旋转，Gems 一分不动。`width` / `height` 改完不需要重启 DSH，插件按 `config.json` 的 mtime 热加载。
+
 ## 支持其它站点（自定义站 / 适配器）
 
 设置页顶部站点标签里多了 **「自定义站」**：可填任意站点的 **Base URL + 协议 + Key**，出图按协议走不同适配器：
