@@ -1,8 +1,8 @@
 {
   "name": "dsh-rinko-nai",
-  "version": "1.2.6",
+  "version": "1.2.8",
   "type": "module",
-  "description": "YesNAI 出图插件（含免费档付费确认码守卫 + 长连接/IPv4 优先提速）：rinko_nai_image / rinko_nai_studio 角色卡工具 + 设置页工作室 + DSH 一键装",
+  "description": "YesNAI 出图插件（免费档付费确认码守卫 + 连接预热/询价落盘/并行度诊断提速 + 可配出图超时与可选代理通道）：rinko_nai_image / rinko_nai_studio 角色卡工具 + 设置页工作室 + DSH 一键装",
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
@@ -50,7 +50,10 @@
   },
   "scripts": {
     "check": "node --check lib/index.js && node --check lib/client.js",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "diagnose": "node scripts/diagnose.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bench-live": "node scripts/bench-live.mjs"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
