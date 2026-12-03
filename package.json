@@ -1,6 +1,6 @@
 {
   "name": "dsh-rinko-nai",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "type": "module",
   "description": "YesNAI 出图插件（免费档付费确认码守卫 + 连接预热/询价落盘/并行度诊断提速 + 可配出图超时与可选代理通道）：rinko_nai_image / rinko_nai_studio 角色卡工具 + 设置页工作室 + DSH 一键装",
   "keywords": [
