@@ -1,9 +1,53 @@
-# dsh-rinko-nai（工作室角色卡 + 提速版 v1.2.9）
+# dsh-rinko-nai（工作室角色卡 + 提速版 v1.3.0）
 
-> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
+> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）→ 配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
 
 DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 ynai.rinko.ai）** 出图 —— 对话里一句话让模型调用
 `rinko_nai_image` 工具，图落到本地，设置页还带登录、参数和测试面板。
+
+## 本版新增：配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）
+
+### 症状一：勾了「启用图生图」，重启后自己变回未勾选
+
+`config.json` 里三个站点的 `img2img` 全是 `false`，但设置页勾选时没有任何报错。
+
+### 原因
+
+`saveConfig()` 原来是「写临时文件 → rename 覆盖」再套一个**裸 catch**：
+
+```js
+try { ...renameSync(tmp, CONFIG_PATH)... } catch { /* 写不进不影响本次运行 */ }
+```
+
+Windows 上目标文件一旦被杀软扫描、编辑器或另一个实例短暂占用，`renameSync` 就抛 `EPERM`/`EBUSY`。异常被吞掉之后：
+
+- 内存里的 `config` 已经是新值 → 设置页看起来**勾上了**；
+- 盘上还是旧值 → 重启 / 任意一次热加载之后**变回 `false`**。
+
+两条路都指向同一个体感：「我明明开了，但它没用」。
+
+### 修复
+
+1. rename 失败时**退化为直写** `CONFIG_PATH`，不再丢修改；
+2. 两条路都失败时用 `guardLog` 打出「本次修改只在内存生效」，不再无声无息。
+
+### 症状二：设置页的「测试出图」永远走文生图
+
+`POST /api/rinko-nai/generate` 原来只调 `runGenerate()`，而 `buildPayload()` 把 `action` 写死成 `'generate'`，路由也从不读 `body.image`。所以哪怕 `img2img: true`，走 HTTP 这条路也**永远带不上参考图**——只有 agent 工具 `rinko_nai_img2img` 能真正图生图。
+
+### 修复
+
+`/generate` 现在检测 `body.image`：非空则走 `runImg2Img()`，支持本地路径或 `data:image/...;base64,...`，`strength` 原样透传。
+
+```bash
+curl -X POST http://127.0.0.1:6965/api/rinko-nai/generate \
+  -H 'content-type: application/json' -H 'x-rinko-client: 1' \
+  -d '{"prompt":"same alley, same lamp","image":"D:/ref.png","strength":0.55}'
+```
+
+### 站点侧提醒
+
+即使以上两条都修好，YesNAI 的图生图后端自身也有问题：`/v1/nai/generate-image` 带 `parameters.image` 与 `/v1/images/edits` 带 multipart 图，在 1×1 到 1024×1024 的**所有尺寸**上都返回 `HTTP 502`（`/v1/images/edits` 路由本身存在——body 不合法时会返回 OpenAI 风格的 `INVALID_NATIVE_REQUEST`）。这属于上游能力，不是插件能修的；插件现在至少会把真实错误原样抛出来，不再是「勾了没反应」。
 
 ## 本版新增：修掉守卫的 ReferenceError 崩溃（v1.2.9）
 
