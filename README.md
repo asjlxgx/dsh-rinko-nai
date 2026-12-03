@@ -1,9 +1,53 @@
-# dsh-rinko-nai（工作室角色卡 + 提速版 v1.3.0）
+# dsh-rinko-nai（工作室角色卡 + 提速版 v1.3.2）
 
-> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）→ 配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
+> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）→ 配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）→ 修 composePrompt 栈溢出（v1.3.1）→ 手机端也能改配置（v1.3.2）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
 
 DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 ynai.rinko.ai）** 出图 —— 对话里一句话让模型调用
 `rinko_nai_image` 工具，图落到本地，设置页还带登录、参数和测试面板。
+
+## 本版新增：手机端也能改配置（v1.3.2）
+
+### 症状：手机上（DSH Go）根本没有填 Key 的地方
+
+设置页是**桌面 UI 的一个 slots 插槽**：
+
+```js
+ctx.slots.inject('settings.section', () => ...)
+```
+
+DSH Go / web profile 不渲染这个插槽，所以整个 Rinko NAI 面板在手机上不存在。
+不是 Key 没填，也不是插件没加载 —— 插件在服务端跑得好好的，只是没有那个界面。
+
+### 解决：`rinko_nai_config` 工具
+
+在手机上跟助手说一句就行：
+
+```text
+把 rinko 的 key 设成 ynai-xxxxxxxx
+采样器改 k_dpmpp_2m，步数 28
+换成 ynai 站
+```
+
+支持字段：`apiKey` / `apiKeys` / `clearKey` / `activeSite` / `baseUrl` / `label` / `apiType` /
+`multiPerKey` / `img2img` / `batch` / `model` / `width` / `height` / `steps` / `scale` / `sampler` /
+`noise_schedule` / `ucPreset` / `negativePrompt` / `promptSuffix` / `qualityToggle` / `freeGuard` /
+`imageFormat` / `proxy` / `keepAliveSec` / `generateTimeoutMs` / `quoteTtlMinutes`
+
+不传参数 = 只读当前配置；**Key 只回掩码**，永不回显完整值。
+
+### 不需要界面的填 Key 路径
+
+`<DSH_HOME>/rinko-nai/config.json` 的 `sites.<站点>.apiKey`，或者直接调工具。
+`config.json` 是**热加载**的（按 mtime 重读），改完立刻生效，不用重启。
+
+### 加了 `npm run harness`
+
+`scripts/harness.mjs`：造一个假 ctx、`import` 真插件、跑真 `apply()`，然后直接调工具和路由。
+**关键点是它在 import 之前把 `DSH_HOME` 指到临时目录**，所以全程读写的是临时配置，
+碰不到你真实的 `config.json`（这个坑我踩过：第一版测试把真实的 proxy 改成了空串）。
+
+覆盖：只读、设 Key、Key 掩码不回显、批量改参数、切站点、图生图开关、proxy 空串回直连、
+非法 activeSite 不搞坏配置、`GET /state`、写操作缺 `x-rinko-client` 必须 403。
 
 ## 本版新增：配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）
 
