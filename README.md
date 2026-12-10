@@ -1,11 +1,21 @@
-# dsh-rinko-nai（工作室角色卡 + 提速版 v1.3.2）
+# dsh-rinko-nai（工作室角色卡 + 提速版 v1.3.3）
 
-> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）→ 配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）→ 修 composePrompt 栈溢出（v1.3.1）→ 手机端也能改配置（v1.3.2）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
+> **本仓库是基于 v1.2.4（免费档守卫版）的继续修改**，在保留付费守卫的前提下依次加了：工作室角色卡（v1.2.5）→ 网络层提速（v1.2.6）→ 连接预热/询价落盘/耗时诊断（v1.2.7）→ 可配出图超时与可选代理通道（v1.2.8）→ 修守卫作用域崩溃（v1.2.9）→ 配置写盘不再静默失败 + `/generate` 支持图生图（v1.3.0）→ 修 composePrompt 栈溢出（v1.3.1）→ 手机端也能改配置（v1.3.2）→ 角色专属负面提示词（v1.3.3）。上游版权归原作者所有，见 [LICENSE](LICENSE)。
 
 DSH 插件：在 DSH 里直接用 **YesNAI（公益站 nai.rinko.ai / 主站 ynai.rinko.ai）** 出图 —— 对话里一句话让模型调用
 `rinko_nai_image` 工具，图落到本地，设置页还带登录、参数和测试面板。
 
-## 本版新增：手机端也能改配置（v1.3.2）
+## 本版新增：角色专属负面提示词（v1.3.3）
+
+多角色图最大的问题是串味：一个人的发色、瞳色、衣服标志跑到另一个人身上。全局负面词压不住这个，得给每张角色卡单独写「她不能长什么样」。
+
+- `rinko_nai_studio` 的 `characters[]` 每张卡新增 `negative`（角色负面）字段；可选 `center: {x,y}` 位置。
+- 只要任意一张卡填了 `negative` 或 `center`，插件就切到 **NAI V5 原生 `character_prompts`**：`prompt` 放该角色定妆串，`uc` 放该角色专属负面，`center` 放位置；底层 `input` 只留 scene + prompt，不再把角色串重复塞进主串。
+- 没填这些字段时完全保持旧行为（角色串拼成一条 prompt），零回归。
+- 设置页「工作室」面板每张角色卡下面加了「角色负面提示词」输入框，直接填即可。
+- 写角色负面时只写另一个角色的辨识特征（`blue hair, red eyes, star hairpin`），别写角色名本身，也别把 `worst quality, extra fingers` 这种全局词塞进去。
+
+## 手机端也能改配置（v1.3.2）
 
 ### 症状：手机上（DSH Go）根本没有填 Key 的地方
 
@@ -316,7 +326,7 @@ node scripts/bench.mjs 2      # 对照：裸 fetch（改前基线）
 
 对齐 `https://www.xmfu.cc/app#studio` 的出图方式，**整体和每个角色分开填**，不再把多角色塞进一个 prompt：
 
-- 新工具 **`rinko_nai_studio`**：传 `scene`（整体/构图/光影）+ `characters[]`（角色卡数组，每张卡 `name` + `tags`）+ `negative`，工具按 `scene → 角色卡1 → 角色卡2 → … → prompt` 自动拼串。多角色图优先用这个工具。
+- 新工具 **`rinko_nai_studio`**：传 `scene`（整体/构图/光影）+ `characters[]`（角色卡数组，每张卡 `name` + `tags` + 可选 `negative`）+ 全局 `negative`。填了角色 `negative` 时走 V5 原生 `character_prompts`，否则按 `scene → 角色卡1 → 角色卡2 → … → prompt` 自动拼串。多角色图优先用这个工具。
 - `characters[]` 可任意添加/删除，顺序即拼串顺序；每张卡的 `name` 会作为该角色第一个 tag（如 `girl` / `frieren`）。
 - `rinko_nai_image` 同时升级：`scene` / `character_1` / `character_2` / `characters[]` 也接受对象卡 `{ name, tags }`，旧的字符串写法继续兼容。
 - 设置页把原来的「测试」卡换成 **「工作室（多角色角色卡）」**：整体栏、多张角色卡（名称+定妆串）、负面词都在网页界面里分别粘贴，带「+ 添加角色」「删除」「工作室出图」「预估（不扣费）」按钮，出图后直接出缩略图。
@@ -346,7 +356,7 @@ node scripts/bench.mjs 2      # 对照：裸 fetch（改前基线）
   设置页顶部有两个站点标签，点一下切换；每个站点各自保存账号、Key、余额与画廊，互不干扰。
 - **`rinko_nai_image`**：出图（1–4 张/次）或询价（`quote:true`，**0 Gems，但仍需有效 Key**）。走「当前激活站点」。图片存
   `<DSH_HOME>/media/rinko-nai/`，返回绝对路径，直接交给 `present` / `dsh_im_return_file` 发出去。
-- **`rinko_nai_studio`（v1.2.5）**：工作室角色卡出图。`scene` + `characters: [{name, tags}]` + `negative` 分开填，按 xmfu studio 标准自动拼串；多角色优先用它。
+- **`rinko_nai_studio`（v1.2.5，v1.3.3 加角色负面）**：工作室角色卡出图。`scene` + `characters: [{name, tags, negative?}]` + `negative` 分开填；填了角色 `negative` 时用 V5 原生 `character_prompts[].uc` 压串味；多角色优先用它。
 - **`rinko_nai_parallel`**：**多 Key 并行出图**。传 `prompts: [...]`（每项一张，最多 10），每一条用一把独立 Key **同时**跑，一次返回多张；可传 `keys: [...]` 临时指定 Key，不传则用设置里的多 Key 池。返回 `concurrency` = 实际并发路数（`>=1.0.6`）。
 - **`rinko_nai_img2img`**：**图生图 / 参考图改图**。传 `image`（本地路径或 data URI）+ `prompt` + `strength(0–1)`，改画风/换装/保角色一致。YesNAI 站照常按出图计费（免费额度内 0 Gems），OpenAI 兼容站走 `/images/edits`。**需先在设置里按站点勾选「启用图生图」**（很多站点暂无编辑端点，等站点支持后再开；`>=1.1.2`）。
 - **`rinko_nai_batch`**：**网站「批次任务」**（`/api/ynai/batches`）。`action` 支持 `policy`（看是否开放/限额/折扣）/`validate`/`submit`（传 `prompts:[...]` 批量提交，离线排队、非高峰跑、可能更便宜）/`list`/`cancel`/`resume`/`output`（下载产物 zip）。需账号登录态；**两个站现在都 `enabled=false`（未开放）**，等站点开启即可用（`>=1.2.0`）。
